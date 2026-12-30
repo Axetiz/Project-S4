@@ -1,6 +1,7 @@
 // Optional desktop-test snapshot. No file is written unless ORBITSIMLITE_UI_STATE is set.
 // Reports UI geometry and current state for external test drivers; never mutates the scene.
 #include "application.hpp"
+#include "numerical_json.hpp"
 #include <cstdlib>
 #include <nlohmann/json.hpp>
 namespace orbitsimlite {
@@ -17,6 +18,9 @@ void Application::dump_ui_state() const {
                   {"paused", playback_.paused},
                   {"time", document_.simulation.get_time()},
                   {"dt", document_.simulation.get_dt()},
+                  {"numerics", numerical_json(document_.simulation)},
+                  {"numerical_error", playback_.numerical_error},
+                  {"prediction_error", prediction_.error()},
                   {"speed", playback_.speed},
                   {"grid", world_.show_reference_grid},
                   {"origin", world_.show_origin_axes},

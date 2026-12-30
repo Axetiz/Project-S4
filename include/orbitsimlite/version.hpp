@@ -4,11 +4,11 @@
 // as a human-readable string. It is safe to include from C or C++.
 #pragma once
 
-#define ORBITSIMLITE_VERSION_MAJOR 3
+#define ORBITSIMLITE_VERSION_MAJOR 4
 #define ORBITSIMLITE_VERSION_MINOR 0
 #define ORBITSIMLITE_VERSION_PATCH 0
 
-#define ORBITSIMLITE_VERSION_STRING "3.0.0-experimental"
+#define ORBITSIMLITE_VERSION_STRING "4.0.0-experimental"
 
 namespace orbitsimlite {
 

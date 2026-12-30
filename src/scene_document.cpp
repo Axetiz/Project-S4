@@ -9,6 +9,7 @@ void SceneDocument::apply(const ScenarioPreset &scene) {
     units = scene.units;
     simulation = Simulator(scene.gravity, scene.dt, scene.integrator);
     simulation.set_substeps(scene.substeps);
+    simulation.set_adaptive_settings(scene.adaptive);
     simulation.set_bodies(scene.bodies);
     // Preserve the assigned IDs in the reset baseline as well as in the live simulator.
     initial.bodies = simulation.get_bodies();
@@ -27,6 +28,7 @@ void SceneDocument::apply(const ScenarioPreset &scene) {
     ++revision;
 }
 void SceneDocument::mark_edited() {
+    simulation.reset_diagnostics();
     dirty = true;
     ++revision;
 }
@@ -58,6 +60,7 @@ ScenarioPreset SceneDocument::snapshot() const {
             simulation.get_integrator(),
             simulation.get_substeps(),
             scale,
-            units};
+            units,
+            simulation.get_adaptive_settings()};
 }
 } // namespace orbitsimlite

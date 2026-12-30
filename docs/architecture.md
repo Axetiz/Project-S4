@@ -17,6 +17,35 @@ Headers explain contracts and state ownership. Implementation comments explain c
 
 ## Ownership and dependencies
 
+### S4 numerical extension
+
+`Physics::accelerations` is the shared pairwise force evaluator. It receives explicit joint stage
+positions, evaluates each pair once, and accumulates contributions with compensated vector sums.
+Euler, RK4 and Velocity Verlet use it without separate force laws. The fixed-field helper and
+visual field evaluation retain their public API and reuse the interaction kernel.
+
+`Simulator::step()` is the common numerical entry point for all workflows. Fixed methods advance
+dt/substeps; adaptive RK4 uses full-versus-two-half RK4 trials, accepts a component-scaled local
+error ratio at most one and commits the fine solution. Each outer step works on a candidate state;
+failure throws, retains live state/time and records a reason. Adaptive settings validate at one API
+boundary. Separate absolute position and velocity tolerances carry the scene's corresponding units.
+
+`Simulator::conservation()` computes cached energy/momentum/angular-momentum diagnostics against
+a reference. `SceneDocument::mark_edited()` rebases it after edits or collision mutations. Direct
+core clients using `access_bodies()` must call `reset_diagnostics()` after physical edits when a new
+reference is intended. A mutable-body reference must not be retained across stepping or used to
+mutate state after diagnostics have been cached without invalidating the cache again.
+
+`SimulationController` catches step failures and pauses with `numerical_error`; headless mode
+returns failure instead of silently skipping the requested work. Prediction catches errors on its
+private simulator copy and invalidates when adaptive settings change. UI controls are not integrators.
+
+`src/numerical_json.hpp` shares numerical settings/diagnostics encoding between scene files,
+live exports and desktop-test state. Scene schema 3 retains readers for schemas 1 and 2. The public
+compatibility renderer also preserves adaptive settings. `examples/compare_integrators.cpp` and
+`tests/numerical_tests.cpp` call the production core rather than reimplementing its numerical methods.
+See [numerical operation and tests](numerical-testing.md) for limitations and manual acceptance steps.
+
 ```mermaid
 flowchart LR
     Entry[CLI / demo entry point] --> App[Application]
@@ -166,7 +195,7 @@ Widgets are rebuilt each frame. The same panel boundaries govern clipping, hit t
 
 Prediction is a cache over a private `Simulator` copy. It estimates a horizon from a dominant-source orbital period or view-sized free-flight distance, capped in base-step units. It uses the selected solver/substeps, but may enlarge preview dt to stay within 4,096 steps. Samples, work budget and refresh cadence have separately named limits. Editing while paused restarts immediately; playback refreshes after a completed preview ages. These previews are approximate, especially for chaotic encounters.
 
-Reusable scenes use schema version 2 and nested XYZ vectors. The loader accepts legacy flat XY coordinates and defaults missing Z to zero. It builds a candidate, validates the complete scene, assigns missing IDs, then replaces the output. Failed reads never partially change the current document.
+Reusable scenes use schema version 3 and nested XYZ vectors, including adaptive numerical settings. The loader accepts versions 1 and 2, legacy flat XY coordinates and missing Z as zero. It builds a candidate, validates the complete scene, assigns missing IDs, then replaces the output. Failed reads never partially change the current document.
 
 Saving writes a temporary file beside the destination, closes it, then replaces the destination. Readers see a whole old or new file; this does not promise persistence through power loss. Scene names are sanitized into filenames, while `AppPaths` selects their directory.
 

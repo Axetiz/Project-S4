@@ -11,6 +11,7 @@ class TrajectoryPrediction {
         points_.clear();
         horizon_ = 0;
         completed_ = false;
+        error_.clear();
     }
     // range multiplies an estimated period/travel time; visible_span is a world-length scale.
     // paused also covers suspended editing/dialogs so changed initial conditions restart the cache.
@@ -18,6 +19,7 @@ class TrajectoryPrediction {
     const std::vector<Vec3> &points() const { return points_; }
     double horizon() const { return horizon_; }
     bool complete() const { return completed_; }
+    const std::string &error() const { return error_; }
 
   private:
     void start(const Simulator &source, int selected, double range, double visible_span);
@@ -29,6 +31,8 @@ class TrajectoryPrediction {
     double gravity_{0};
     // Configuration cache: a solver/selection/range change starts a fresh preview.
     Integrator method_{Integrator::RK4};
+    AdaptiveSettings adaptive_;
+    std::string error_;
     int substeps_{1}, step_{0}, steps_{0}, sample_stride_{1};
     bool completed_{false};
     std::chrono::steady_clock::time_point completed_at_{};

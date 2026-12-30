@@ -1,6 +1,7 @@
 // Apsilume: Publish the latest physical state to one stable JSON/CSV pair per session, at a bounded real-time
 // cadence. Module relationships and invariants: docs/architecture.md.
 #include "snapshot_exporter.hpp"
+#include "numerical_json.hpp"
 #include "scene_serializer.hpp"
 #include <chrono>
 #include <ctime>
@@ -42,6 +43,7 @@ void SnapshotExporter::update(const SceneDocument &document, const SimulationCon
     if (!force && elapsed_ < 0.1)
         return;
     elapsed_ = 0;
+    error.clear();
     using Json = nlohmann::json;
     const auto vector = [](const Vec3 &v) { return Json{{"x", v.x}, {"y", v.y}, {"z", v.z}}; };
     if (options.enable_json) {
@@ -50,6 +52,7 @@ void SnapshotExporter::update(const SceneDocument &document, const SimulationCon
                      {"time_scale", controller.speed},
                      {"collision_mode", collision_name(controller.collisions)},
                      {"body_count", document.simulation.get_bodies().size()},
+                     {"numerics", numerical_json(document.simulation)},
                      {"bodies", Json::array()}};
         for (const auto &b : document.simulation.get_bodies())
             root["bodies"].push_back({{"id", b.id},

@@ -36,7 +36,7 @@ void vector_and_gravity() {
     require(a.x > 0 && a.y > 0 && a.z > 0, "all acceleration components");
 }
 void simulation_covariance() {
-    for (auto method : {Integrator::Euler, Integrator::RK4}) {
+    for (auto method : {Integrator::Euler, Integrator::RK4, Integrator::Verlet, Integrator::AdaptiveRK4}) {
         Simulator planar(1, 0.001, method), spatial(1, 0.001, method);
         const std::vector<Body> initial = {Body(2, {-1, 0}, {0, -0.4}, 1, 0), Body(3, {1, 0}, {0, 0.3}, 1, 0),
                                            Body(0.1, {0, 2}, {-0.5, 0}, 1, 0)};
@@ -198,7 +198,7 @@ int main() {
         }
     };
     run("vectors and XYZ gravity", vector_and_gravity);
-    run("Euler/RK4 spatial covariance and planar compatibility", simulation_covariance);
+    run("all integrators spatial covariance and planar compatibility", simulation_covariance);
     run("inclined orbit", inclined_orbit);
     run("projection, selection and navigation", camera_geometry);
     run("camera framing across desktop resize", viewport_resize);

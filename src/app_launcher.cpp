@@ -3,6 +3,7 @@
 #include "app_launcher.hpp"
 #include "headless_runner.hpp"
 #include "scene_catalog.hpp"
+#include "scene_serializer.hpp"
 #ifdef ORBITSIMLITE_HAS_GUI
 #include "application.hpp"
 #endif
@@ -18,6 +19,11 @@ int run_product_app(int argc, char **argv, int default_scene) {
         std::optional<double> duration;
         std::optional<std::size_t> steps;
         double speed = 1;
+        std::optional<Integrator> integrator;
+        std::optional<double> timestep;
+        std::optional<int> substeps;
+        std::optional<std::string> scene_path;
+        std::vector<std::pair<std::string, double>> numerical_options;
         auto scenes = make_builtin_scenes();
         const auto number = [](const std::string &s) {
             std::size_t end = 0;
@@ -35,7 +41,7 @@ int run_product_app(int argc, char **argv, int default_scene) {
             };
             if (flag == "--help" || flag == "-h") {
                 std::cout
-                    << "OrbitSimLite 3D experimental editor\nLaunch without arguments for the graphical "
+                    << "Apsilume S4 numerical editor\nLaunch without arguments for the graphical "
                        "scene chooser.\n"
                        "  --scene INDEX|NAME  Choose a built-in scene (0 solar, 1 binary, 2 figure8, 3 "
                        "sandbox, 4 empty)\n"
@@ -44,10 +50,46 @@ int run_product_app(int argc, char **argv, int default_scene) {
                        "  --steps N           Exact numerical steps (headless only)\n"
                        "  --duration SECONDS  Wall-clock duration (headless only; INF means continuous)\n"
                        "  --speed NUMBER      Playback multiplier; leaves numerical dt unchanged\n"
+                       "  --integrator METHOD euler | rk4 | verlet | adaptive\n"
+                       "  --dt NUMBER         Outer simulation timestep\n"
+                       "  --substeps N        Fixed subdivisions (1..4096)\n"
+                       "  --rtol NUMBER       Adaptive relative tolerance\n"
+                       "  --atol-position N   Adaptive absolute position tolerance (scene units)\n"
+                       "  --atol-velocity N   Adaptive absolute velocity tolerance (scene units)\n"
+                       "  --min-step NUMBER   Minimum adaptive internal step\n"
+                       "  --max-step NUMBER   Maximum adaptive internal step\n"
+                       "  --max-attempts N    Adaptive attempt limit per outer step\n"
+                       "  --load-scene PATH   Load a saved scene, including legacy formats\n"
                        "  --json | --no-json  Enable/disable JSON snapshots\n"
                        "  --csv               Enable CSV snapshots\n"
                        "  --data-dir PATH     Override the user data folder\n";
                 return 0;
+            } else if (flag == "--integrator") {
+                const auto method = value();
+                if (method == "euler")
+                    integrator = Integrator::Euler;
+                else if (method == "rk4")
+                    integrator = Integrator::RK4;
+                else if (method == "verlet")
+                    integrator = Integrator::Verlet;
+                else if (method == "adaptive")
+                    integrator = Integrator::AdaptiveRK4;
+                else
+                    throw std::runtime_error("Unknown integrator. Use euler, rk4, verlet, or adaptive.");
+            } else if (flag == "--dt") {
+                timestep = number(value());
+                if (*timestep <= 0)
+                    throw std::runtime_error("dt must be positive.");
+            } else if (flag == "--substeps") {
+                const double count = number(value());
+                if (count < 1 || count > 4096 || std::floor(count) != count)
+                    throw std::runtime_error("Substeps must be an integer from 1 to 4096.");
+                substeps = int(count);
+            } else if (flag == "--load-scene") {
+                scene_path = value();
+            } else if (flag == "--rtol" || flag == "--atol-position" || flag == "--atol-velocity" ||
+                       flag == "--min-step" || flag == "--max-step" || flag == "--max-attempts") {
+                numerical_options.emplace_back(flag, number(value()));
             } else if (flag == "--headless")
                 headless = true;
             else if (flag == "--run")
@@ -100,6 +142,42 @@ int run_product_app(int argc, char **argv, int default_scene) {
         }
         if (!headless && (steps || duration))
             throw std::runtime_error("Use --headless with --steps or --duration.");
+        if (scene_path) {
+            ScenarioPreset loaded;
+            const auto result = SceneSerializer::load(*scene_path, loaded);
+            if (!result)
+                throw std::runtime_error(result.message);
+            scenes.push_back(std::move(loaded));
+            default_scene = int(scenes.size()) - 1;
+        }
+        for (auto &scene : scenes) {
+            if (integrator)
+                scene.integrator = *integrator;
+            if (timestep)
+                scene.dt = *timestep;
+            if (substeps)
+                scene.substeps = *substeps;
+            for (const auto &option : numerical_options) {
+                if (option.first == "--rtol")
+                    scene.adaptive.relative_tolerance = option.second;
+                else if (option.first == "--atol-position")
+                    scene.adaptive.position_tolerance = option.second;
+                else if (option.first == "--atol-velocity")
+                    scene.adaptive.velocity_tolerance = option.second;
+                else if (option.first == "--min-step")
+                    scene.adaptive.minimum_step = option.second;
+                else if (option.first == "--max-step")
+                    scene.adaptive.maximum_step = option.second;
+                else if (option.first == "--max-attempts") {
+                    if (option.second < 1 || option.second > 100000 ||
+                        std::floor(option.second) != option.second)
+                        throw std::runtime_error("Adaptive attempts must be an integer from 1 to 100000.");
+                    scene.adaptive.maximum_attempts = int(option.second);
+                }
+            }
+            Simulator validator;
+            validator.set_adaptive_settings(scene.adaptive);
+        }
         // Assemble the same core services as the GUI without constructing any window or UI object.
         if (headless) {
             SceneDocument document;

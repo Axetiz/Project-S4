@@ -17,8 +17,13 @@ int run_headless_session(SceneDocument &document, SimulationController &playback
     exporter.update(document, playback, 0, true);
     // Exact-step mode bypasses wall-clock scheduling for reproducible numerical experiments.
     if (steps) {
-        for (std::size_t i = 0; i < *steps; ++i)
+        for (std::size_t i = 0; i < *steps; ++i) {
             playback.single_step(document);
+            if (!playback.numerical_error.empty()) {
+                std::cerr << playback.numerical_error << '\n';
+                return 1;
+            }
+        }
     } else {
         // Missing duration means continuous operation; the controller still integrates fixed dt steps.
         const auto start = std::chrono::steady_clock::now();
@@ -30,6 +35,10 @@ int run_headless_session(SceneDocument &document, SimulationController &playback
             const double seconds = std::chrono::duration<double>(now - previous).count();
             previous = now;
             playback.advance(document, seconds);
+            if (!playback.numerical_error.empty()) {
+                std::cerr << playback.numerical_error << '\n';
+                return 1;
+            }
             exporter.update(document, playback, seconds);
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -41,6 +50,14 @@ int run_headless_session(SceneDocument &document, SimulationController &playback
     }
     std::cout << "Scene: " << document.name << "\nSimulated time: " << document.simulation.get_time()
               << "\nData folder: " << paths.root << '\n';
+    const auto diagnostics = document.simulation.conservation();
+    const auto &statistics = document.simulation.step_statistics();
+    std::cout << "Integrator: " << integrator_name(document.simulation.get_integrator())
+              << "\nEnergy change: " << diagnostics.energy_change
+              << "\nMomentum change: " << diagnostics.momentum_change
+              << "\nAngular momentum change: " << diagnostics.angular_momentum_change
+              << "\nLast internal steps accepted/rejected: " << statistics.accepted << '/'
+              << statistics.rejected << '\n';
     if (exporter.options.enable_json)
         std::cout << "JSON: " << exporter.json_path << '\n';
     if (exporter.options.enable_csv)

@@ -124,7 +124,7 @@ void EditorUI::panel(sf::RenderWindow &window, const UiModel &model) {
     if (section(2, "Simulation & outputs")) {
         control("integrator", integrator_name(model.document.simulation.get_integrator()),
                 Action::Integrator);
-        field(window, "Fixed numerical timestep", Property::Timestep,
+        field(window, "Outer timestep (simulation time)", Property::Timestep,
               number(model.document.simulation.get_dt()), rectangle(x, y + 17, w, 26));
         y += 52;
         field(window, "Numerical substeps", Property::Substeps,
@@ -133,6 +133,48 @@ void EditorUI::panel(sf::RenderWindow &window, const UiModel &model) {
         field(window, "Gravity constant", Property::Gravity, number(model.document.simulation.get_gravity()),
               rectangle(x, y + 17, w, 26));
         y += 52;
+        const auto &simulation = model.document.simulation;
+        if (simulation.get_integrator() == Integrator::AdaptiveRK4) {
+            const auto &settings = simulation.get_adaptive_settings();
+            const auto adaptive_field = [&](const char *caption, Property property, double value) {
+                field(window, caption, property, number(value), rectangle(x, y + 17, w, 26));
+                y += 52;
+            };
+            adaptive_field("Relative tolerance", Property::RelativeTolerance, settings.relative_tolerance);
+            adaptive_field("Absolute position tolerance (scene units)", Property::PositionTolerance,
+                           settings.position_tolerance);
+            adaptive_field("Absolute velocity tolerance (scene units)", Property::VelocityTolerance,
+                           settings.velocity_tolerance);
+            adaptive_field("Minimum internal step", Property::MinimumStep, settings.minimum_step);
+            adaptive_field("Maximum internal step", Property::MaximumStep, settings.maximum_step);
+            adaptive_field("Attempt limit per outer step", Property::MaximumAttempts,
+                           settings.maximum_attempts);
+        }
+        const auto &statistics = simulation.step_statistics();
+        const auto diagnostics = simulation.conservation();
+        const auto diagnostic_line = [&](const std::string &text, bool warning = false) {
+            label(window, text, rectangle(x, y, w, 18), 11,
+                  warning ? sf::Color(255, 174, 125) : sf::Color(167, 189, 217));
+            y += 23;
+        };
+        diagnostic_line("Last step: " + std::to_string(statistics.accepted) + " accepted / " +
+                        std::to_string(statistics.rejected) + " rejected");
+        diagnostic_line("Internal h: " + number(statistics.smallest_step) + " .. " +
+                        number(statistics.largest_step));
+        if (simulation.get_integrator() == Integrator::AdaptiveRK4)
+            diagnostic_line("Accepted local error / tolerance: " + number(statistics.maximum_error_ratio));
+        diagnostic_line("Energy: " + number(diagnostics.current.energy));
+        diagnostic_line("Energy change: " + number(diagnostics.energy_change));
+        diagnostic_line(diagnostics.relative_energy_change
+                            ? "Relative energy drift: " + number(*diagnostics.relative_energy_change)
+                            : "Relative energy drift: unavailable");
+        diagnostic_line("Momentum change |dP|: " + number(diagnostics.momentum_change));
+        diagnostic_line("Angular momentum change |dL|: " + number(diagnostics.angular_momentum_change));
+        diagnostic_line("Reference restarts after edits / method changes");
+        if (!diagnostics.current.valid)
+            diagnostic_line("Diagnostics invalid: overlap cutoff / non-finite state", true);
+        if (!statistics.error.empty())
+            diagnostic_line("STEP FAILED - state and time kept; see status", true);
         control("collisions", collision_name(model.playback.collisions), Action::CollisionPolicy);
         control("json", "Live JSON output", Action::ToggleJson, model.outputs.enable_json);
         control("csv", "Live CSV output", Action::ToggleCsv, model.outputs.enable_csv);
@@ -160,6 +202,11 @@ void EditorUI::panel(sf::RenderWindow &window, const UiModel &model) {
                                         : "Enable forecast to see its duration";
         label(window, forecast_label, rectangle(x, y, w, 17), 11, sf::Color(243, 204, 126));
         y += 20;
+        if (!model.prediction.error().empty()) {
+            label(window, "Forecast stopped: numerical limit reached", rectangle(x, y, w, 18), 11,
+                  sf::Color(255, 174, 125));
+            y += 23;
+        }
         label(window, "Range x" + number(model.forecast_range), rectangle(x, y, w, 17), 11,
               sf::Color(167, 189, 217));
         y += 23;

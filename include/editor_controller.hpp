@@ -16,7 +16,13 @@ enum class Property {
     VelocityZ,
     Timestep,
     Substeps,
-    Gravity
+    Gravity,
+    RelativeTolerance,
+    PositionTolerance,
+    VelocityTolerance,
+    MinimumStep,
+    MaximumStep,
+    MaximumAttempts
 };
 // All UI fields, shortcuts and drag handles share these mutation operations.
 class EditorController {

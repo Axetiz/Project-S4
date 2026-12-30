@@ -11,24 +11,79 @@
 
 #include <algorithm>
 #include <array>
+#include <stdexcept>
 
 namespace orbitsimlite {
+namespace {
+Vec3 interaction(const Vec3 &delta, double gravity) {
+    const double squared = delta.length_squared();
+    if (squared <= Physics::MinimumSeparationSquared)
+        return {};
+    const double inverse = 1 / std::sqrt(squared);
+    return delta * (gravity * inverse * inverse * inverse);
+}
+void accumulate(Vec3 &sum, Vec3 &correction, const Vec3 &value) {
+    const Vec3 adjusted = value - correction;
+    const Vec3 next = sum + adjusted;
+    correction = (next - sum) - adjusted;
+    sum = next;
+}
+std::vector<Vec3> positions_of(const std::vector<Body> &bodies) {
+    std::vector<Vec3> positions;
+    positions.reserve(bodies.size());
+    for (const auto &body : bodies)
+        positions.push_back(body.pos);
+    return positions;
+}
+} // namespace
 
 Vec3 Physics::acceleration(const Body &target, const std::vector<Body> &others, double G) {
-    Vec3 acc{0.0, 0.0};
+    Vec3 acc{}, correction{};
     for (const auto &o : others) {
         // Skip exact same position to avoid singularity; also covers the case
         // where 'target' might accidentally be present in 'others'.
-        Vec3 r = o.pos - target.pos;
-        double dist2 = r.length_squared();
-        if (dist2 <= MinimumSeparationSquared)
-            continue;
-        double invDist = 1.0 / std::sqrt(dist2);
-        double invDist3 = invDist * invDist * invDist;
         // a = G * m / r^2 * r_hat = G * m * r / |r|^3
-        acc += (G * o.mass) * (r * invDist3);
+        accumulate(acc, correction, interaction(o.pos - target.pos, G) * o.mass);
     }
     return acc;
+}
+
+std::vector<Vec3> Physics::accelerations(const std::vector<Body> &bodies, const std::vector<Vec3> &positions,
+                                         double G) {
+    if (positions.size() != bodies.size())
+        throw std::invalid_argument("Force evaluation requires one position per body.");
+    std::vector<Vec3> output(bodies.size()), correction(bodies.size());
+    for (std::size_t first = 0; first < bodies.size(); ++first)
+        for (std::size_t second = first + 1; second < bodies.size(); ++second) {
+            const Vec3 pair = interaction(positions[second] - positions[first], G);
+            accumulate(output[first], correction[first], pair * bodies[second].mass);
+            accumulate(output[second], correction[second], -pair * bodies[first].mass);
+        }
+    return output;
+}
+
+void Physics::refresh_accelerations(std::vector<Body> &bodies, double G) {
+    const auto values = accelerations(bodies, positions_of(bodies), G);
+    for (std::size_t index = 0; index < bodies.size(); ++index)
+        bodies[index].acc = values[index];
+}
+
+void Physics::step_euler_system(std::vector<Body> &bodies, double G, double dt) {
+    const auto values = accelerations(bodies, positions_of(bodies), G);
+    for (std::size_t index = 0; index < bodies.size(); ++index)
+        step_euler(bodies[index], values[index], dt);
+    refresh_accelerations(bodies, G);
+}
+
+void Physics::step_verlet_system(std::vector<Body> &bodies, double G, double dt) {
+    refresh_accelerations(bodies, G);
+    for (auto &body : bodies) {
+        body.vel += body.acc * (dt * .5);
+        body.pos += body.vel * dt;
+    }
+    refresh_accelerations(bodies, G);
+    for (auto &body : bodies)
+        body.vel += body.acc * (dt * .5);
 }
 
 void Physics::step_euler(Body &body, const Vec3 &acc, double dt) {
@@ -89,25 +144,12 @@ void Physics::step_rk4_system(std::vector<Body> &bodies, double G, double dt) {
     std::vector<Vec3> positions(count);
     // Evaluate each pair once. Both members receive the same interaction at
     // the same stage, preserving Newton's action/reaction symmetry.
-    const auto accelerations = [&](std::vector<Vec3> &output) {
-        std::fill(output.begin(), output.end(), Vec3{});
-        for (std::size_t i = 0; i < count; ++i)
-            for (std::size_t j = i + 1; j < count; ++j) {
-                const Vec3 delta = positions[j] - positions[i];
-                const double r2 = delta.length_squared();
-                if (r2 <= MinimumSeparationSquared)
-                    continue;
-                const double inverse = 1 / std::sqrt(r2);
-                const Vec3 interaction = delta * (G * inverse * inverse * inverse);
-                output[i] += interaction * bodies[j].mass;
-                output[j] -= interaction * bodies[i].mass;
-            }
-    };
+    const auto evaluate = [&](std::vector<Vec3> &output) { output = accelerations(bodies, positions, G); };
     for (std::size_t i = 0; i < count; ++i) {
         positions[i] = bodies[i].pos;
         position_derivative[0][i] = bodies[i].vel;
     }
-    accelerations(velocity_derivative[0]);
+    evaluate(velocity_derivative[0]);
     // Stage offsets are dt/2, dt/2 and dt, all measured from the original state.
     for (int stage = 1; stage < 4; ++stage) {
         const double interval = stage == 3 ? dt : dt * 0.5;
@@ -115,7 +157,7 @@ void Physics::step_rk4_system(std::vector<Body> &bodies, double G, double dt) {
             positions[i] = bodies[i].pos + position_derivative[stage - 1][i] * interval;
             position_derivative[stage][i] = bodies[i].vel + velocity_derivative[stage - 1][i] * interval;
         }
-        accelerations(velocity_derivative[stage]);
+        evaluate(velocity_derivative[stage]);
     }
     for (std::size_t i = 0; i < count; ++i) {
         bodies[i].pos += (position_derivative[0][i] + 2 * position_derivative[1][i] +
@@ -127,7 +169,7 @@ void Physics::step_rk4_system(std::vector<Body> &bodies, double G, double dt) {
         positions[i] = bodies[i].pos;
     }
     // Store acceleration at the final joint state for display/export, not the fourth trial state.
-    accelerations(velocity_derivative[0]);
+    evaluate(velocity_derivative[0]);
     for (std::size_t i = 0; i < count; ++i)
         bodies[i].acc = velocity_derivative[0][i];
 }

@@ -46,10 +46,12 @@ void Application::dispatch(Command command, bool confirmed) {
     // Playback and scene reset.
     case Action::TogglePlay:
         playback_.set_paused(!playback_.paused);
+        status_ = playback_.paused ? "Simulation paused." : "Simulation running.";
         break;
     case Action::Step:
         playback_.set_paused(true);
         playback_.single_step(document_);
+        status_ = playback_.numerical_error.empty() ? "Step completed." : playback_.numerical_error;
         world_.record_trails(document_.simulation);
         break;
     case Action::Reset:
@@ -211,8 +213,7 @@ void Application::dispatch(Command command, bool confirmed) {
         forecast_range_ = std::min(24.0, forecast_range_ * 2);
         break;
     case Action::Integrator:
-        document_.simulation.set_integrator(
-            document_.simulation.get_integrator() == Integrator::Euler ? Integrator::RK4 : Integrator::Euler);
+        document_.simulation.set_integrator(Integrator((int(document_.simulation.get_integrator()) + 1) % 4));
         document_.mark_edited();
         break;
     case Action::CollisionPolicy:

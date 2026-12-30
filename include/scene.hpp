@@ -17,6 +17,7 @@ struct ScenarioPreset {
     int substeps{1};
     double meters_to_pixels{2e-9}; // Historical name: fixed reference scale for display/collision radii.
     std::string units{"SI"};       // Labels/defaults only. The engine does not convert unit systems.
+    AdaptiveSettings adaptive;
 };
 struct OutputOptions {
     bool enable_json{true};

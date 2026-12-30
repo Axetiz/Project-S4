@@ -13,11 +13,42 @@
 #include "body.hpp"
 #include "physics.hpp"
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace orbitsimlite {
 
-enum class Integrator { Euler, RK4 };
+enum class Integrator { Euler, RK4, Verlet, AdaptiveRK4 };
+
+struct AdaptiveSettings {
+    double relative_tolerance{1e-8};
+    double position_tolerance{1e-10};
+    double velocity_tolerance{1e-10};
+    double minimum_step{1e-12};
+    double maximum_step{1e100};
+    int maximum_attempts{4096};
+    bool operator==(const AdaptiveSettings &other) const;
+    bool operator!=(const AdaptiveSettings &other) const { return !(*this == other); }
+};
+
+struct StepStatistics {
+    int accepted{0}, rejected{0};
+    double smallest_step{0}, largest_step{0}, maximum_error_ratio{0};
+    std::string error;
+};
+
+struct ConservationDiagnostics {
+    double energy{0};
+    double energy_scale{0};
+    Vec3 momentum{}, angular_momentum{};
+    bool valid{true};
+};
+
+struct ConservationReport {
+    ConservationDiagnostics current;
+    double energy_change{0}, momentum_change{0}, angular_momentum_change{0};
+    std::optional<double> relative_energy_change;
+};
 
 class Simulator {
   public:
@@ -48,6 +79,11 @@ class Simulator {
     // Choose the integration scheme used in 'step()'.
     void set_integrator(Integrator i);
     Integrator get_integrator() const;
+    void set_adaptive_settings(const AdaptiveSettings &settings);
+    const AdaptiveSettings &get_adaptive_settings() const;
+    const StepStatistics &step_statistics() const;
+    ConservationReport conservation() const;
+    void reset_diagnostics();
 
     // Gravitational constant (SI units) ------------------------------------
 
@@ -91,6 +127,11 @@ class Simulator {
     std::vector<Body> bodies_;
     int substeps_;
     double time_{0.0};
+    AdaptiveSettings adaptive_;
+    StepStatistics statistics_;
+    mutable std::optional<ConservationDiagnostics> reference_, diagnostic_cache_;
+    ConservationDiagnostics measure() const;
+    void adaptive_step(std::vector<Body> &state, double interval);
 };
 
 } // namespace orbitsimlite

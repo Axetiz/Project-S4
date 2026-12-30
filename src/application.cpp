@@ -22,7 +22,8 @@ UiModel Application::model() const {
 void Application::run(Simulator &input) {
     if (scenes_.empty())
         scenes_.push_back({"Current scene", input.get_bodies(), input.get_gravity(), input.get_dt(),
-                           input.get_integrator(), input.get_substeps(), world_.scale});
+                           input.get_integrator(), input.get_substeps(), world_.scale, "SI",
+                           input.get_adaptive_settings()});
     startup_scene_ = std::clamp(startup_scene_, 0, int(scenes_.size()) - 1);
     std::string path_error;
     paths_.ensure(path_error);
@@ -89,6 +90,8 @@ void Application::run(Simulator &input) {
             prediction_.invalidate();
             world_.clear_trails();
             observed_revision_ = document_.revision;
+            if (!playback_.numerical_error.empty())
+                status_ = "Scene or numerical settings changed. Use Step to retry.";
             playback_.set_paused(playback_.paused);
         }
         // 3. Dialogs/field edits and axis dragging freeze advancement; the window keeps drawing.
@@ -102,9 +105,14 @@ void Application::run(Simulator &input) {
             prediction_.update(document_.simulation, document_.selected_index(), forecast_range_,
                                world_.camera.distance,
                                playback_.paused || ui_.blocks_simulation() || bool(playback_.prompt));
+        const auto previous_export_error = exporter_.error;
         if (started_)
             exporter_.update(document_, playback_, seconds);
-        if (!exporter_.error.empty())
+        if (!previous_export_error.empty() && exporter_.error.empty() && status_ == previous_export_error)
+            status_ = "Live exports resumed.";
+        if (!playback_.numerical_error.empty())
+            status_ = playback_.numerical_error;
+        else if (!exporter_.error.empty())
             status_ = exporter_.error;
         else if (playback_.catching_up)
             status_ = "Simulation is catching up. Reduce playback speed if needed.";
@@ -158,7 +166,7 @@ void Application::run(Simulator &input) {
 }
 void Application::run_headless(Simulator &input, std::optional<double> duration, const std::string &name) {
     document_.apply({name, input.get_bodies(), input.get_gravity(), input.get_dt(), input.get_integrator(),
-                     input.get_substeps(), world_.scale});
+                     input.get_substeps(), world_.scale, "SI", input.get_adaptive_settings()});
     playback_.configure(document_);
     playback_.collisions = CollisionMode::Ignore;
     run_headless_session(document_, playback_, exporter_, paths_, duration);

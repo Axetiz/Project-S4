@@ -17,10 +17,13 @@ void SimulationController::configure(const SceneDocument &document) {
     accumulated_ = 0;
     prompt.reset();
     catching_up = false;
+    numerical_error.clear();
 }
 void SimulationController::set_paused(bool value) {
     paused = value;
     accumulated_ = 0;
+    catching_up = false;
+    numerical_error.clear();
 }
 int SimulationController::advance(SceneDocument &document, double real_seconds,
                                   const std::function<void()> &after_step) {
@@ -37,7 +40,16 @@ int SimulationController::advance(SceneDocument &document, double real_seconds,
     int steps = 0;
     // The tiny relative tolerance prevents a rounding remainder from losing a whole step.
     while (accumulated_ + dt * 1e-10 >= dt && steps < maximum_steps_per_frame) {
-        document.simulation.step();
+        try {
+            document.simulation.step();
+            numerical_error.clear();
+        } catch (const std::exception &error) {
+            numerical_error = error.what();
+            paused = true;
+            catching_up = false;
+            accumulated_ = 0;
+            return steps;
+        }
         resolve_collisions(document);
         accumulated_ = std::max(0.0, accumulated_ - dt);
         ++steps;
@@ -52,7 +64,15 @@ int SimulationController::advance(SceneDocument &document, double real_seconds,
 void SimulationController::single_step(SceneDocument &document) {
     if (prompt)
         return;
-    document.simulation.step();
+    try {
+        document.simulation.step();
+        numerical_error.clear();
+    } catch (const std::exception &error) {
+        numerical_error = error.what();
+        paused = true;
+        accumulated_ = 0;
+        return;
+    }
     resolve_collisions(document);
 }
 void SimulationController::resolve_collisions(SceneDocument &document) {

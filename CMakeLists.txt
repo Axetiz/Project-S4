@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(OrbitSimLite VERSION 3.0.0 LANGUAGES CXX)
+project(OrbitSimLite VERSION 4.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -68,13 +68,35 @@ if(ORBITSIMLITE_BUILD_DEMO)
 endif()
 # All CTest suites link only the core so CI can exercise them without a desktop/display.
 if(ORBITSIMLITE_BUILD_TESTS)
-    foreach(suite physics nbody spatial product)
+    foreach(suite physics nbody spatial product numerical)
         add_executable(orbitsimlite_${suite}_tests tests/${suite}_tests.cpp)
         target_link_libraries(orbitsimlite_${suite}_tests PRIVATE orbitsimlite_core)
         add_test(NAME ${suite} COMMAND orbitsimlite_${suite}_tests)
     endforeach()
+    target_include_directories(orbitsimlite_numerical_tests SYSTEM PRIVATE third_party)
+    if(MSVC)
+        target_compile_definitions(orbitsimlite_physics_tests PRIVATE _USE_MATH_DEFINES)
+    endif()
+    if(ORBITSIMLITE_BUILD_DEMO)
+        foreach(method euler rk4 verlet adaptive)
+            add_test(NAME headless_${method} COMMAND orbit_simulator --headless --scene 2
+                --steps 100 --integrator ${method} --json --csv
+                --data-dir ${CMAKE_CURRENT_BINARY_DIR}/test-results/${method})
+            set_tests_properties(headless_${method} PROPERTIES FIXTURES_SETUP export_${method})
+            add_test(NAME exports_${method} COMMAND orbitsimlite_numerical_tests --check-exports
+                ${CMAKE_CURRENT_BINARY_DIR}/test-results/${method} ${method})
+            set_tests_properties(exports_${method} PROPERTIES FIXTURES_REQUIRED export_${method})
+        endforeach()
+        add_test(NAME headless_adaptive_failure COMMAND orbit_simulator --headless --scene 2
+            --steps 1 --integrator adaptive --dt 1 --substeps 1 --max-attempts 1
+            --rtol 1e-14 --atol-position 1e-16 --atol-velocity 1e-16
+            --data-dir ${CMAKE_CURRENT_BINARY_DIR}/test-results/failure)
+        set_tests_properties(headless_adaptive_failure PROPERTIES WILL_FAIL TRUE)
+    endif()
 endif()
 if(ORBITSIMLITE_BUILD_BENCHMARKS)
+    add_executable(compare_integrators examples/compare_integrators.cpp)
+    target_link_libraries(compare_integrators PRIVATE orbitsimlite_core)
     add_executable(benchmark_integrators examples/benchmark_integrators.cpp)
     target_link_libraries(benchmark_integrators PRIVATE orbitsimlite_core)
 endif()

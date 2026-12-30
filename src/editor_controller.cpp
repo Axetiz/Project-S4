@@ -4,6 +4,7 @@
 #include "utils.hpp"
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 namespace orbitsimlite {
 std::string EditorController::set_property(SceneDocument &document, Property property,
                                            const std::string &text) {
@@ -31,7 +32,38 @@ std::string EditorController::set_property(SceneDocument &document, Property pro
         return "This value must be greater than zero.";
     if (property == Property::Gravity && value < 0)
         return "Gravity cannot be negative.";
-    if (property == Property::Timestep)
+    if (property >= Property::RelativeTolerance && property <= Property::MaximumAttempts) {
+        auto settings = document.simulation.get_adaptive_settings();
+        switch (property) {
+        case Property::RelativeTolerance:
+            settings.relative_tolerance = value;
+            break;
+        case Property::PositionTolerance:
+            settings.position_tolerance = value;
+            break;
+        case Property::VelocityTolerance:
+            settings.velocity_tolerance = value;
+            break;
+        case Property::MinimumStep:
+            settings.minimum_step = value;
+            break;
+        case Property::MaximumStep:
+            settings.maximum_step = value;
+            break;
+        case Property::MaximumAttempts:
+            if (value < 1 || value > 100000 || std::floor(value) != value)
+                return "Use a whole number between 1 and 100000.";
+            settings.maximum_attempts = int(value);
+            break;
+        default:
+            break;
+        }
+        try {
+            document.simulation.set_adaptive_settings(settings);
+        } catch (const std::invalid_argument &error) {
+            return error.what();
+        }
+    } else if (property == Property::Timestep)
         document.simulation.set_dt(value);
     else if (property == Property::Gravity)
         document.simulation.set_gravity(value);

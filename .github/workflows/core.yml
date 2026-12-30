@@ -42,51 +42,10 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 2
 
-      - name: Run existing CTest suites
+      - name: Run numerical, product and native export checks
         run: |
           cmake -E make_directory test-results
           ctest --test-dir build --build-config Release --output-on-failure --no-tests=error --output-junit "$PWD/test-results/ctest.xml"
-
-      - name: Set up Python for export checks
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-
-      - name: Verify headless launch and JSON/CSV exports
-        run: |
-          python - <<'PY'
-          import csv
-          import json
-          import math
-          from pathlib import Path
-          import subprocess
-
-          root = Path.cwd()
-          candidates = [
-              root / "build/Release/orbit_simulator.exe",
-              root / "build/orbit_simulator.exe",
-              root / "build/orbit_simulator",
-          ]
-          executable = next((path for path in candidates if path.is_file()), None)
-          if executable is None:
-              raise SystemExit("Built headless executable was not found")
-          output = root / "test-results/smoke"
-          subprocess.run([
-              str(executable), "--headless", "--scene", "2", "--steps", "100",
-              "--json", "--csv", "--data-dir", str(output),
-          ], check=True, timeout=60)
-          json_files = list((output / "exports").glob("*.json"))
-          csv_files = list((output / "exports").glob("*.csv"))
-          assert len(json_files) == len(csv_files) == 1, "Expected JSON and CSV snapshots"
-          snapshot = json.loads(json_files[0].read_text(encoding="utf-8"))
-          assert snapshot["body_count"] == 3, "Figure Eight should contain three bodies"
-          assert math.isclose(snapshot["time_seconds"], 0.1, abs_tol=1e-12), "Incorrect simulated time"
-          with csv_files[0].open(encoding="utf-8", newline="") as stream:
-              rows = list(csv.DictReader(stream))
-          assert len(rows) == 3, "CSV should contain all three bodies"
-          assert {"pos_z", "vel_z", "acc_z"} <= rows[0].keys(), "CSV is missing XYZ components"
-          print("Headless simulation and XYZ exports passed")
-          PY
 
       - name: Save test reports
         if: ${{ always() }}
@@ -95,6 +54,7 @@ jobs:
           name: test-results-${{ matrix.os }}
           path: |
             test-results/
+            build/test-results/
             build/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
           retention-days: 7

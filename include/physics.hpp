@@ -35,6 +35,11 @@ struct Physics {
     // Zero/near-zero separations are skipped, so others may include target itself.
     // This cutoff prevents singular division; it is not a smooth softening force.
     static Vec3 acceleration(const Body &target, const std::vector<Body> &others, double G = DefaultG);
+    static std::vector<Vec3> accelerations(const std::vector<Body> &bodies,
+                                           const std::vector<Vec3> &positions, double G);
+    static void refresh_accelerations(std::vector<Body> &bodies, double G);
+    static void step_verlet_system(std::vector<Body> &bodies, double G, double dt);
+    static void step_euler_system(std::vector<Body> &bodies, double G, double dt);
 
     // Advance a single body by one explicit symplectic Euler step, given a
     // precomputed acceleration and a timestep 'dt' (in seconds).

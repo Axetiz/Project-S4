@@ -11,7 +11,7 @@ struct FileResult {
 };
 class SceneSerializer {
   public:
-    static constexpr int schema_version = 2;
+    static constexpr int schema_version = 3;
     static FileResult encode(const ScenarioPreset &scene, std::string &output);
     // Transactional: replace scene only after the entire candidate parses and validates.
     static FileResult decode(const std::string &text, ScenarioPreset &scene);

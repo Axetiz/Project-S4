@@ -13,6 +13,7 @@ class SimulationController {
     double base_rate{1}; // Simulation-time units per real second at speed x1.
     CollisionMode collisions{CollisionMode::PromptRemoveSmaller};
     bool catching_up{false};
+    std::string numerical_error;
     struct CollisionPrompt {
         BodyId keep, remove;
     };

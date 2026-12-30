@@ -62,6 +62,8 @@ void TrajectoryPrediction::start(const Simulator &sim, int selected, double rang
     base_dt_ = sim.get_dt();
     gravity_ = sim.get_gravity();
     method_ = sim.get_integrator();
+    adaptive_ = sim.get_adaptive_settings();
+    error_.clear();
     substeps_ = sim.get_substeps();
     initial_bodies_ = sim.get_bodies();
     preview_ = sim;
@@ -87,7 +89,8 @@ void TrajectoryPrediction::update(const Simulator &source, int selected, double 
     const bool configuration_changed =
         !preview_ || selected != selected_ || range != range_ || base_dt_ != source.get_dt() ||
         gravity_ != source.get_gravity() || method_ != source.get_integrator() ||
-        substeps_ != source.get_substeps() || initial_bodies_.size() != source.get_bodies().size();
+        adaptive_ != source.get_adaptive_settings() || substeps_ != source.get_substeps() ||
+        initial_bodies_.size() != source.get_bodies().size();
     const bool edited_while_paused = paused && preview_ && !same_state(initial_bodies_, source.get_bodies());
     const bool refresh =
         completed_ && !paused && std::chrono::steady_clock::now() - completed_at_ > refresh_interval;
@@ -97,7 +100,13 @@ void TrajectoryPrediction::update(const Simulator &source, int selected, double 
         return;
     const auto deadline = std::chrono::steady_clock::now() + preview_work_budget;
     do {
-        preview_->step();
+        try {
+            preview_->step();
+        } catch (const std::exception &error) {
+            error_ = error.what();
+            completed_ = true;
+            break;
+        }
         ++step_;
         const Vec3 point = preview_->get_bodies()[std::size_t(selected_)].pos;
         if (!std::isfinite(point.length_squared())) {

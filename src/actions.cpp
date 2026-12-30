@@ -38,7 +38,7 @@ const std::vector<ActionInfo> &ActionRegistry::all() {
          K::Equal},
         {Action::ShorterForecast, "Shorter", "F6", "Halve the forecast horizon.", K::F6},
         {Action::LongerForecast, "Longer", "F7", "Double the forecast horizon.", K::F7},
-        {Action::Integrator, "Integrator", "I", "Switch between coupled RK4 and symplectic Euler.", K::I},
+        {Action::Integrator, "Integrator", "I", "Cycle Euler, RK4, Velocity Verlet and Adaptive RK4.", K::I},
         {Action::CollisionPolicy, "Collisions", "M", "Choose how overlapping bodies are handled.", K::M},
         {Action::ConfirmCollision, "Remove smaller", "C",
          "Confirm the pending collision without changing unrelated bodies.", K::C},

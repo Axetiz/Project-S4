@@ -22,7 +22,9 @@ class Renderer {
                              simulation.get_dt(),
                              simulation.get_integrator(),
                              simulation.get_substeps(),
-                             scale_};
+                             scale_,
+                             "SI",
+                             simulation.get_adaptive_settings()};
         return bool(
             SceneSerializer::save(AppPaths::discover().scenes / SceneSerializer::filename(name), scene));
     }

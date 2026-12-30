@@ -20,6 +20,18 @@ std::string property_value(Property property, const SceneDocument &document) {
         return std::to_string(document.simulation.get_substeps());
     case Property::Gravity:
         return number(document.simulation.get_gravity(), 17);
+    case Property::RelativeTolerance:
+        return number(document.simulation.get_adaptive_settings().relative_tolerance, 17);
+    case Property::PositionTolerance:
+        return number(document.simulation.get_adaptive_settings().position_tolerance, 17);
+    case Property::VelocityTolerance:
+        return number(document.simulation.get_adaptive_settings().velocity_tolerance, 17);
+    case Property::MinimumStep:
+        return number(document.simulation.get_adaptive_settings().minimum_step, 17);
+    case Property::MaximumStep:
+        return number(document.simulation.get_adaptive_settings().maximum_step, 17);
+    case Property::MaximumAttempts:
+        return std::to_string(document.simulation.get_adaptive_settings().maximum_attempts);
     default:
         break;
     }
@@ -50,7 +62,7 @@ std::string property_value(Property property, const SceneDocument &document) {
 }
 
 bool body_property(Property p) {
-    return p != Property::Timestep && p != Property::Substeps && p != Property::Gravity;
+    return p < Property::Timestep;
 }
 
 std::size_t previous_character(const std::string &text, std::size_t cursor) {
@@ -273,7 +285,10 @@ bool EditorUI::key(sf::Keyboard::Key key, bool ctrl, bool shift, SceneDocument &
             const auto current = edit.property;
             if (commit(document, editor) && current) {
                 int next = int(*current) + (shift ? -1 : 1);
-                next = std::clamp(next, 0, int(Property::Gravity));
+                const auto last = document.simulation.get_integrator() == Integrator::AdaptiveRK4
+                                      ? Property::MaximumAttempts
+                                      : Property::Gravity;
+                next = std::clamp(next, 0, int(last));
                 focus_property(Property(next), document);
             }
         }

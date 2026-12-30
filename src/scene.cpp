@@ -36,7 +36,17 @@ const char *plane_name(EditorPlane plane) {
     return "XY";
 }
 const char *integrator_name(Integrator integrator) {
-    return integrator == Integrator::Euler ? "Symplectic Euler" : "RK4";
+    switch (integrator) {
+    case Integrator::Euler:
+        return "Symplectic Euler";
+    case Integrator::RK4:
+        return "RK4";
+    case Integrator::Verlet:
+        return "Velocity Verlet";
+    case Integrator::AdaptiveRK4:
+        return "Adaptive RK4";
+    }
+    return "Unknown";
 }
 const char *collision_name(CollisionMode mode) {
     switch (mode) {

@@ -1,6 +1,6 @@
 # Apsilume user guide
 
-Apsilume is the Project-S3 continuation of OrbitSimLite: interactive Newtonian N-body experiments in XYZ. Run the commands in this guide from the repository root. Existing executable and data-directory names remain compatible.
+Apsilume Project-S4 continues the archived S3 version: interactive Newtonian N-body experiments in XYZ. Run the commands in this guide from the repository root. Existing executable and data-directory names remain compatible. See the [S4 numerical testing guide](numerical-testing.md) for all four integrators, adaptive controls, diagnostics and per-feature checks.
 
 ## Run
 
@@ -13,9 +13,9 @@ The graphical chooser offers Solar System, Binary Stars, Figure Eight, Sandbox a
 Build requirements: C++17 compiler, CMake 3.16+, SFML (3 preferred, compatibility branches for 2.5+), OpenGL with a 2.1 compatibility context. JSON parsing and the DejaVu font are bundled, with their licenses; no network connection or system font lookup is needed at runtime.
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j 4
-./build/orbit_simulator
+cmake -S . -B build-s4 -DCMAKE_BUILD_TYPE=Release
+cmake --build build-s4 -j 4
+./build-s4/orbit_simulator
 ```
 
 ## Editor workflow
@@ -55,7 +55,7 @@ The simulation section exposes numerical timestep, substeps, gravity, integrator
 
 ## Time and physics
 
-The solver uses double-precision XYZ Newtonian pairwise gravity, symplectic Euler or fully coupled RK4. Each RK4 stage advances all interacting bodies together. Original 2D conditions remain planar when Z position/velocity start at zero.
+The solver uses double-precision XYZ Newtonian pairwise gravity with symplectic Euler, fully coupled RK4, Velocity Verlet or adaptive RK4. Each RK4 stage advances all interacting bodies together. Original 2D conditions remain planar when Z position/velocity start at zero. The adaptive method adds error tolerances and bounded internal steps; the simulation panel shows conservation diagnostics and last-step work. See the [numerical guide](numerical-testing.md) for units, error interpretation and failure recovery.
 
 Numerical `dt` and substeps control integration accuracy. Playback speed controls how many fixed steps the clock requests per real second. The initial rate is 60 steps/second at x1. Changing numerical dt leaves the requested simulation-time rate unchanged; changing speed leaves dt unchanged. Rendering frame rate does not set the timestep. An accumulator retains elapsed simulation time; bounded batches keep input responsive during catch-up. Pause clears pending time, and Step advances exactly one dt.
 
@@ -75,17 +75,17 @@ Data locations do not depend on the working directory:
 
 Reusable scenes live in `scenes/`; live snapshots in `exports/`. Override the root with `--data-dir PATH` or `ORBITSIMLITE_DATA_DIR`. The graphical Save/Open dialogs show the path. Legacy JSON files in nearby `Exports/` folders are copied into the scene library on startup, without replacing existing files or removing originals.
 
-Scene format version 2 preserves double precision, Unicode/escaped names, stable body IDs, visibility, units, XYZ position/velocity and solver settings. Old flat `pos_x`/`vel_x` scenes remain readable; absent Z defaults to zero. Unsupported versions and invalid values produce visible errors. Loading is transactional. Saving writes a temporary file beside the destination, then atomically replaces it; a failed replacement keeps the old file. Atomic replacement prevents partial files during normal readers/writers; it does not promise persistence after power loss. Overwrites and deletion require an explicit click. Unsaved edits are protected before reset, switching scenes or exit. Undo/redo is outside this update.
+Scene format version 3 preserves double precision, Unicode/escaped names, stable body IDs, visibility, units, XYZ position/velocity, integration method and adaptive settings. Versions 1 and 2 and old flat `pos_x`/`vel_x` scenes remain readable; absent Z defaults to zero and missing adaptive settings use defaults. S3 cannot read new version 3 files. Unsupported versions and invalid values produce visible errors. Loading is transactional. Saving writes a temporary file beside the destination, then atomically replaces it; a failed replacement keeps the old file. Atomic replacement prevents partial files during normal readers/writers; it does not promise persistence after power loss. Overwrites and deletion require an explicit click. Unsaved edits are protected before reset, switching scenes or exit. Undo/redo is outside this update.
 
 JSON and CSV are current snapshots, updated at most 10 times per second during normal playback, plus final writes. They include body IDs and all XYZ coordinates, velocities and accelerations. Read CSV by column name; extra columns can be added in future versions. These files do not record a complete trajectory history.
 
 ## Headless and command-line use
 
 ```sh
-./build/orbit_simulator --headless --scene 2 --steps 1000 --json --csv --data-dir /tmp/orbit-experiment
-./build/orbit_simulator --headless --scene 0 --duration 10 --speed 2
-./build/orbit_simulator --scene 1 --run
-./build/orbit_simulator --help
+./build-s4/orbit_simulator --headless --scene 2 --steps 1000 --json --csv --data-dir /tmp/orbit-experiment
+./build-s4/orbit_simulator --headless --scene 0 --duration 10 --speed 2
+./build-s4/orbit_simulator --scene 1 --run
+./build-s4/orbit_simulator --help
 ```
 
 `--steps` is deterministic. `--duration` uses wall-clock seconds; `INF` runs until interrupted. `--json`, `--no-json` and `--csv` set initial outputs. Build without graphics dependencies for servers:

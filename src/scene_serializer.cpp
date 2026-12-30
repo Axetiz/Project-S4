@@ -1,6 +1,7 @@
 // Apsilume: Validate and translate scene JSON, then replace complete files without exposing partially written
 // destinations. Module relationships and invariants: docs/architecture.md.
 #include "scene_serializer.hpp"
+#include "numerical_json.hpp"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -20,6 +21,14 @@ bool finite(const Vec3 &v) {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 FileResult validate(const ScenarioPreset &scene) {
+    try {
+        Simulator validator;
+        validator.set_adaptive_settings(scene.adaptive);
+    } catch (const std::invalid_argument &error) {
+        return {false, error.what()};
+    }
+    if (std::string(integrator_name(scene.integrator)) == "Unknown")
+        return {false, "Unknown numerical integration method."};
     if (scene.name.empty())
         return {false, "Scene name cannot be empty."};
     if (!std::isfinite(scene.gravity) || scene.gravity < 0)
@@ -75,6 +84,7 @@ FileResult SceneSerializer::encode(const ScenarioPreset &scene, std::string &out
                      {"substeps", scene.substeps},
                      {"meters_to_pixels", scene.meters_to_pixels},
                      {"integrator", integrator_name(scene.integrator)},
+                     {"adaptive", adaptive_json(scene.adaptive)},
                      {"bodies", Json::array()}};
         Simulator ids;
         ids.set_bodies(scene.bodies);
@@ -117,9 +127,15 @@ FileResult SceneSerializer::decode(const std::string &text, ScenarioPreset &scen
         candidate.meters_to_pixels = root.at("meters_to_pixels").get<double>();
         candidate.units = root.value("units", candidate.gravity == 1 ? "dimensionless" : "SI");
         const std::string method = root.at("integrator").get<std::string>();
-        if (method != "Euler" && method != "Symplectic Euler" && method != "RK4")
+        if (method != "Euler" && method != "Symplectic Euler" && method != "RK4" &&
+            method != "Velocity Verlet" && method != "Adaptive RK4")
             return {false, "Unknown integration method: " + method};
-        candidate.integrator = method == "RK4" ? Integrator::RK4 : Integrator::Euler;
+        candidate.integrator = method == "RK4"               ? Integrator::RK4
+                               : method == "Velocity Verlet" ? Integrator::Verlet
+                               : method == "Adaptive RK4"    ? Integrator::AdaptiveRK4
+                                                             : Integrator::Euler;
+        if (root.contains("adaptive"))
+            candidate.adaptive = read_adaptive(root.at("adaptive"));
         if (!root.at("bodies").is_array())
             return {false, "The scene's bodies must be a list."};
         for (const auto &item : root.at("bodies")) {
@@ -162,6 +178,8 @@ FileResult SceneSerializer::decode(const std::string &text, ScenarioPreset &scen
                            ". Check commas, quotes and brackets."};
     } catch (const Json::exception &error) {
         return {false, std::string("Scene field is missing or has the wrong type: ") + error.what()};
+    } catch (const std::invalid_argument &error) {
+        return {false, error.what()};
     }
 }
 FileResult SceneSerializer::atomic_write(const std::filesystem::path &path, const std::string &text) {
